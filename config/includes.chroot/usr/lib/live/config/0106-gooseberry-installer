@@ -1,0 +1,51 @@
+#!/bin/sh
+
+. /usr/lib/live/config.sh
+
+## Gooseberry OS live session: "Install Gooseberry OS" first on the dock
+## of the live user (only in the live system: the installed one starts
+## with the usual favorites).
+
+#set -e
+
+Cmdline ()
+{
+	for _PARAMETER in ${LIVE_CONFIG_CMDLINE}
+	do
+		case "${_PARAMETER}" in
+			live-config.username=*|username=*)
+				LIVE_USERNAME="${_PARAMETER#*username=}"
+				;;
+		esac
+	done
+}
+
+Init ()
+{
+	if ! pkg_is_installed "calamares" || \
+	   component_was_executed "gooseberry-installer"
+	then
+		exit 0
+	fi
+
+	echo -n " gooseberry-installer"
+}
+
+Config ()
+{
+	_HOME="/home/${LIVE_USERNAME}"
+	if [ -d "${_HOME}" ]
+	then
+		mkdir -p "${_HOME}/.config/cocon"
+		printf '%s\n' calamares-install-debian.desktop cocon-files.desktop \
+			x-cocon-terminal.desktop x-cocon-web-browser.desktop cocon-trash.desktop \
+			> "${_HOME}/.config/cocon/favorites"
+		chown -R "${LIVE_USERNAME}:" "${_HOME}/.config"
+	fi
+
+	touch /var/lib/live/config/gooseberry-installer
+}
+
+Cmdline
+Init
+Config

@@ -1,0 +1,40 @@
+# Gooseberry OS branding for Calamares
+---
+componentName:  gooseberry
+
+welcomeStyleCalamares:   false
+welcomeExpandingLogo:   true
+windowExpanding:    normal
+windowSize: 900px,620px
+windowPlacement: center
+
+strings:
+    productName:         Gooseberry OS
+    shortProductName:    Gooseberry
+    version:             0.4
+    shortVersion:        0.4
+    versionedName:       Gooseberry OS 0.4
+    shortVersionedName:  Gooseberry 0.4
+    bootloaderEntryName: Gooseberry
+    productUrl:          https://gooseberryos.github.io/
+    supportUrl:          https://github.com/gooseberryos/gooseberry-desktop/issues
+    knownIssuesUrl:      https://github.com/gooseberryos/gooseberry-desktop/issues
+    releaseNotesUrl:     https://gooseberryos.github.io/
+    donateUrl:           https://gooseberryos.github.io/
+
+sidebar: widget
+navigation: widget
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+   SidebarBackground:        "#0f1316"
+   SidebarText:              "#f4f6f7"
+   SidebarTextCurrent:       "#ffffff"
+   SidebarBackgroundCurrent: "#2f7432"

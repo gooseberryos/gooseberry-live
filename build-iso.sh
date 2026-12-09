@@ -1,0 +1,117 @@
+#!/bin/bash
+# Build the Gooseberry OS ISO with live-build inside a throwaway KVM
+# virtual machine (Debian 13 cloud image): nothing is installed on the
+# host. The local Gooseberry and Cocon packages (newest in
+# ../gooseberry-desktop/dist and ../cocon/dist) go into the image.
+#
+# Usage: ./build-iso.sh            -> dist/gooseberry-os-VERSION-amd64.iso (+ .sha256)
+#
+# Environment:
+#   WORK=/var/tmp/gooseberry-vm   image cache (shared with gooseberry-tests)
+#   MEM=4096 CPUS=4               builder VM size
+#   KEEP=1                        leave the builder VM running at the end
+#
+# Needs: qemu-system-x86_64, qemu-img, /dev/kvm access, python3, ssh, curl.
+set -uo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TOP="$(dirname "$HERE")"
+WORK="${WORK:-/var/tmp/gooseberry-vm}"
+MEM="${MEM:-4096}"
+CPUS="${CPUS:-4}"
+IMG_URL="https://cloud.debian.org/images/cloud/trixie/latest"
+IMG_NAME="debian-13-generic-amd64.qcow2"
+
+GB_DIST="$TOP/gooseberry-desktop/dist"
+GB_VER="$(ls -t "$GB_DIST"/gooseberry-settings_*_all.deb 2>/dev/null | head -1 | sed 's/.*gooseberry-settings_\(.*\)_all.deb/\1/')"
+COCON_DEB="$(ls -t "$TOP"/cocon/dist/cocon_*_amd64.deb 2>/dev/null | head -1)"
+[ -n "$GB_VER" ] && [ -f "$COCON_DEB" ] || { echo "Build the packages first (gooseberry-desktop/build.sh, cocon/make-source.sh)"; exit 2; }
+DEBS=("$COCON_DEB")
+for p in gooseberry-desktop gooseberry-settings gooseberry-theme gooseberry-boot gooseberry-welcome; do
+  f="$GB_DIST/${p}_${GB_VER}_all.deb"; [ -f "$f" ] || { echo "Missing $f"; exit 2; }; DEBS+=("$f")
+done
+VERSION="$GB_VER"
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+RUN="$WORK/iso-$STAMP"
+mkdir -p "$RUN/seed" "$HERE/dist"
+LOG="$RUN/build.log"
+log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$LOG"; }
+die() { log "ERROR: $*"; cleanup; exit 1; }
+
+KEY="$RUN/id_ed25519"
+SSH_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+HTTP_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+SSH_OPTS=(-i "$KEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5)
+vssh() { ssh "${SSH_OPTS[@]}" builder@127.0.0.1 "$@"; }
+wait_for() { local t=$1; shift; local end=$((SECONDS+t)); until "$@" >/dev/null 2>&1; do
+  [ $SECONDS -ge $end ] && return 1; sleep 3; done; }
+
+HTTP_PID=""; QEMU_PID=""
+cleanup() {
+  [ -n "$HTTP_PID" ] && kill "$HTTP_PID" 2>/dev/null
+  [ -n "$QEMU_PID" ] && [ "${KEEP:-0}" != 1 ] && kill "$QEMU_PID" 2>/dev/null
+}
+trap 'cleanup; exit 130' INT TERM
+
+if [ ! -f "$WORK/$IMG_NAME" ]; then
+  log "Downloading $IMG_NAME"
+  curl -fL --progress-bar -o "$WORK/$IMG_NAME.part" "$IMG_URL/$IMG_NAME" || die "download failed"
+  curl -fsSL -o "$WORK/SHA512SUMS" "$IMG_URL/SHA512SUMS" || die "checksum download failed"
+  want="$(awk -v f="$IMG_NAME" '$2==f {print $1}' "$WORK/SHA512SUMS")"
+  [ -n "$want" ] && [ "$want" = "$(sha512sum "$WORK/$IMG_NAME.part" | cut -d' ' -f1)" ] || die "checksum mismatch"
+  mv "$WORK/$IMG_NAME.part" "$WORK/$IMG_NAME"
+fi
+
+qemu-img create -q -f qcow2 -F qcow2 -b "$WORK/$IMG_NAME" "$RUN/disk.qcow2" 40G || die "qemu-img failed"
+ssh-keygen -q -t ed25519 -N '' -f "$KEY"
+printf 'instance-id: gooseberry-iso-%s\nlocal-hostname: gooseberry-builder\n' "$STAMP" > "$RUN/seed/meta-data"
+cat > "$RUN/seed/user-data" <<EOF
+#cloud-config
+users:
+  - name: builder
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - $(cat "$KEY.pub")
+ssh_pwauth: false
+package_update: false
+EOF
+: > "$RUN/seed/vendor-data"
+python3 -m http.server "$HTTP_PORT" --bind 127.0.0.1 --directory "$RUN/seed" >"$RUN/http.log" 2>&1 &
+HTTP_PID=$!
+
+qemu-system-x86_64 -name gooseberry-iso-builder -enable-kvm -cpu host -m "$MEM" -smp "$CPUS" \
+  -drive file="$RUN/disk.qcow2",if=virtio,format=qcow2 \
+  -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:"$SSH_PORT"-:22 \
+  -smbios "type=1,serial=ds=nocloud;s=http://10.0.2.2:$HTTP_PORT/" \
+  -display none -serial file:"$RUN/serial.log" &
+QEMU_PID=$!
+log "builder VM started (pid $QEMU_PID)"
+wait_for 300 vssh true || die "no ssh after 5 min"
+vssh "cloud-init status --wait" >>"$LOG" 2>&1
+
+log "Installing live-build"
+vssh "sudo DEBIAN_FRONTEND=noninteractive apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q live-build" >>"$LOG" 2>&1 \
+  || die "live-build install failed"
+
+log "Copying the configuration and the packages ($VERSION)"
+tar -C "$HERE" -czf "$RUN/config.tgz" auto config || die "tar failed"
+scp "${SSH_OPTS[@]/-p/-P}" "$RUN/config.tgz" "${DEBS[@]}" builder@127.0.0.1:/tmp/ >/dev/null || die "scp failed"
+vssh "mkdir -p ~/live && tar -C ~/live -xzf /tmp/config.tgz && cp /tmp/*.deb ~/live/config/packages.chroot/ \
+  && sed -i 's/Gooseberry OS 0\.4/Gooseberry OS $VERSION/' ~/live/auto/config" >>"$LOG" 2>&1 || die "copy failed"
+
+log "Building the ISO (lb build: about 20-40 minutes)"
+vssh "cd ~/live && sudo lb config >/dev/null && sudo lb build" >"$RUN/lb.log" 2>&1
+ISO_REMOTE="$(vssh 'ls ~/live/*.iso 2>/dev/null | head -1')"
+if [ -z "$ISO_REMOTE" ]; then
+  tail -40 "$RUN/lb.log"
+  die "no ISO built (see $RUN/lb.log)"
+fi
+OUTISO="$HERE/dist/gooseberry-os-$VERSION-amd64.iso"
+log "Fetching $ISO_REMOTE"
+scp "${SSH_OPTS[@]/-p/-P}" "builder@127.0.0.1:$ISO_REMOTE" "$OUTISO" >/dev/null || die "scp of the ISO failed"
+vssh "cat ~/live/chroot.packages.install 2>/dev/null || cat ~/live/*.packages 2>/dev/null" > "$HERE/dist/gooseberry-os-$VERSION-amd64.packages" 2>/dev/null
+(cd "$HERE/dist" && sha256sum "$(basename "$OUTISO")" > "$(basename "$OUTISO").sha256")
+log "ISO: $OUTISO ($(du -h "$OUTISO" | cut -f1))"
+cleanup

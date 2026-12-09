@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install Gooseberry OS
+GenericName=System Installer
+Comment=Install Gooseberry OS on this computer
+Keywords=calamares;system;installer;install;
+TryExec=calamares
+Exec=calamares-install-debian
+Icon=gooseberry
+Terminal=false
+StartupNotify=true
+Categories=Qt;System;
+X-AppStream-Ignore=true

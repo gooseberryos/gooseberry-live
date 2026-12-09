@@ -1,0 +1,67 @@
+#!/bin/sh
+
+. /usr/lib/live/config.sh
+
+## Gooseberry OS: the live user logs in without the greeter (cocon-dm
+## logs a user in once per boot when autologin-user is set). The setting
+## is made at boot, in the live system only: the squashfs, which the
+## installer copies, keeps an empty autologin-user.
+
+#set -e
+
+Cmdline ()
+{
+	for _PARAMETER in ${LIVE_CONFIG_CMDLINE}
+	do
+		case "${_PARAMETER}" in
+			live-config.noautologin|noautologin)
+				LIVE_CONFIG_NOAUTOLOGIN="true"
+				;;
+
+			live-config.nox11autologin|nox11autologin)
+				LIVE_CONFIG_NOX11AUTOLOGIN="true"
+				;;
+
+			live-config.username=*|username=*)
+				LIVE_USERNAME="${_PARAMETER#*username=}"
+				;;
+		esac
+	done
+}
+
+Init ()
+{
+	case "${LIVE_CONFIG_NOAUTOLOGIN}${LIVE_CONFIG_NOX11AUTOLOGIN}" in
+		*true*)
+			exit 0
+			;;
+	esac
+
+	if ! pkg_is_installed "cocon" || \
+	   component_was_executed "cocon-dm"
+	then
+		exit 0
+	fi
+
+	echo -n " cocon-dm"
+}
+
+Config ()
+{
+	if [ -e /etc/cocon/dm.conf ]
+	then
+		sed -i -e "s|^autologin-user=.*\$|autologin-user=${LIVE_USERNAME}|" \
+		       -e "s|^autologin-session=.*\$|autologin-session=cocon|" \
+			/etc/cocon/dm.conf
+	fi
+
+	# Avoid xinit
+	touch /var/lib/live/config/xinit
+
+	# Creating state file
+	touch /var/lib/live/config/cocon-dm
+}
+
+Cmdline
+Init
+Config

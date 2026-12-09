@@ -1,0 +1,13 @@
+#!/bin/sh
+# Gooseberry OS image: cocon-dm is the display manager (for the live
+# system and, copied by the installer, the installed one).
+set -e
+echo /usr/bin/cocon-dm > /etc/X11/default-display-manager
+systemctl enable cocon-dm.service
+# Calamares runs from the app grid ("Install Gooseberry OS", see
+# /usr/share/gooseberry/applications); the Debian desktop icon helper
+# would add a second launcher with the Debian name
+rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
+# no obsolete kernel module may have slipped in before the dpkg exclude
+find /usr/lib/modules -path '*/drivers/block/floppy.ko*' -delete
+depmod -a "$(ls /usr/lib/modules | sort -V | tail -1)"

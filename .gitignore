@@ -1,0 +1,8 @@
+chroot/
+binary/
+cache/
+.build/
+*.iso
+dist/
+build.log
+config/packages.chroot/*.deb
