@@ -1,0 +1,75 @@
+# Gooseberry OS GRUB theme: the dark wallpaper, the logo of the boot
+# splash and a centred menu (gooseberry-boot), with the name and
+# version under the logo for the ISO. Made by
+# bootloader-src/make-boot-menu.py.
+title-text: ""
+desktop-image: "background.jpg"
+desktop-image-scale-method: "crop"
+desktop-color: "#0f1316"
+terminal-font: "DejaVu Sans Mono Regular 16"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "80%"
+terminal-border: "0"
+
++ image {
+    left = 50%-48
+    top = 22%-48
+    width = 96
+    height = 96
+    file = "logo.png"
+}
+
++ label {
+    left = 0
+    top = 22%+56
+    width = 100%
+    height = 28
+    align = "center"
+    color = "#ffffff"
+    font = "DejaVu Sans Regular 18"
+    text = "Gooseberry OS 0.4.2"
+}
+
++ boot_menu {
+    left = 50%-320
+    top = 22%+104
+    width = 640
+    height = 36%
+    item_font = "DejaVu Sans Regular 18"
+    selected_item_font = "DejaVu Sans Regular 18"
+    item_color = "#c9d1d6"
+    selected_item_color = "#ffffff"
+    icon_width = 0
+    icon_height = 0
+    item_icon_space = 0
+    item_height = 24
+    item_padding = 12
+    item_spacing = 14
+    selected_item_pixmap_style = "select_*.png"
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    left = 0
+    top = 78%
+    width = 100%
+    height = 24
+    align = "center"
+    color = "#8f9aa2"
+    font = "DejaVu Sans Regular 14"
+    text = "Starting the live system in %d seconds"
+}
+
++ label {
+    left = 0
+    top = 100%-48
+    width = 100%
+    height = 24
+    align = "center"
+    color = "#6f7b84"
+    font = "DejaVu Sans Regular 14"
+    text = "↑ ↓ choose   •   Enter start   •   E edit   •   C command line"
+}

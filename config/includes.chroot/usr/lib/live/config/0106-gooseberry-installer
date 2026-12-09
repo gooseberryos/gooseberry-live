@@ -37,9 +37,13 @@ Config ()
 	if [ -d "${_HOME}" ]
 	then
 		mkdir -p "${_HOME}/.config/cocon"
-		printf '%s\n' calamares-install-debian.desktop cocon-files.desktop \
-			x-cocon-terminal.desktop x-cocon-web-browser.desktop cocon-trash.desktop \
-			> "${_HOME}/.config/cocon/favorites"
+		# the installer first, then the Gooseberry default dock
+		{
+			echo calamares-install-debian.desktop
+			grep -v '^#' /etc/xdg/gooseberry/cocon/favorites 2>/dev/null || \
+				printf '%s\n' x-cocon-web-browser.desktop cocon-files.desktop \
+					x-cocon-terminal.desktop cocon-trash.desktop
+		} > "${_HOME}/.config/cocon/favorites"
 		chown -R "${LIVE_USERNAME}:" "${_HOME}/.config"
 	fi
 

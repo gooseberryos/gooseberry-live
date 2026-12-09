@@ -33,6 +33,7 @@ linux-image-amd64
 live-boot
 live-config
 live-config-systemd
+user-setup
 systemd-timesyncd
 dbus-user-session
 locales
@@ -89,7 +90,7 @@ amd64-microcode
 intel-microcode
 
 # apps
-firefox-esr
+epiphany-browser
 fonts-cantarell
 fonts-dejavu-core
 fonts-noto-color-emoji
@@ -102,4 +103,5 @@ pipewire-audio
 
 # installer (Calamares, with the Gooseberry branding of includes.chroot)
 calamares
+squashfs-tools
 calamares-settings-debian

@@ -1,0 +1,16 @@
+label live-@FLAVOUR@
+	menu label ^Try or Install Gooseberry OS
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label live-@FLAVOUR@-safe
+	menu label Gooseberry OS (^safe graphics)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ nomodeset
+
+label harddisk
+	menu label Boot from the first ^hard disk
+	localboot 0x80

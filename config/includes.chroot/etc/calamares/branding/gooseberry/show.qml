@@ -1,93 +1,53 @@
-/* Gooseberry OS installer slideshow: three slides while the files copy. */
-import QtQuick 2.0;
-import calamares.slideshow 1.0;
+/* Gooseberry OS installer slideshow: five pictures (slide-N.png, made by
+ * branding-src/make-slides.py) that fade one into the next while the
+ * system is copied. Plain QtQuick only: no calamares.slideshow module,
+ * which the Debian package does not provide. */
+import QtQuick 2.0
 
-Presentation
-{
-    id: presentation
+Rectangle {
+    id: root
+    color: "#0f1316"
+    property int current: 0
+    property int count: 5
 
-    function nextSlide() {
-        presentation.goToNextSlide();
-    }
+    /* slideshowAPI 2: Calamares calls these when the install page shows
+     * and hides */
+    function onActivate() { current = 0; timer.restart() }
+    function onLeave() { timer.stop() }
 
     Timer {
-        id: advanceTimer
+        id: timer
         interval: 8000
-        running: presentation.activatedInCalamares
+        running: true
         repeat: true
-        onTriggered: nextSlide()
+        onTriggered: root.current = (root.current + 1) % root.count
     }
 
-    Slide {
-        Rectangle {
+    Repeater {
+        model: root.count
+        Image {
             anchors.fill: parent
-            color: "#0f1316"
-            Column {
-                anchors.centerIn: parent
-                spacing: 18
-                Image {
-                    source: "logo.png"
-                    width: 96; height: 96
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-                Text {
-                    text: "Welcome to Gooseberry OS"
-                    color: "#f4f6f7"; font.pixelSize: 26; font.bold: true
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-                Text {
-                    text: "A light, modern desktop on Debian 13."
-                    color: "#b4bcc2"; font.pixelSize: 16
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-            }
+            source: "slide-" + (index + 1) + ".png"
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            opacity: index === root.current ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 600; easing.type: Easing.InOutQuad } }
         }
     }
 
-    Slide {
-        Rectangle {
-            anchors.fill: parent
-            color: "#0f1316"
-            Column {
-                anchors.centerIn: parent
-                spacing: 14
-                width: parent.width * 0.7
-                Text {
-                    text: "Everything from the overview"
-                    color: "#f4f6f7"; font.pixelSize: 24; font.bold: true
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "Press Super, or swipe up with three fingers: your windows, your desktops and search. Super + A shows all apps."
-                    color: "#b4bcc2"; font.pixelSize: 16
-                }
-            }
-        }
-    }
-
-    Slide {
-        Rectangle {
-            anchors.fill: parent
-            color: "#0f1316"
-            Column {
-                anchors.centerIn: parent
-                spacing: 14
-                width: parent.width * 0.7
-                Text {
-                    text: "Small to start, yours to grow"
-                    color: "#f4f6f7"; font.pixelSize: 24; font.bold: true
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "Add printing, Bluetooth, office apps, codecs or Flatpak in a click from Optional Features. Updates come from Debian."
-                    color: "#b4bcc2"; font.pixelSize: 16
-                }
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 14
+        spacing: 8
+        Repeater {
+            model: root.count
+            Rectangle {
+                width: index === root.current ? 22 : 8
+                height: 8
+                radius: 4
+                color: index === root.current ? "#55a845" : "#3a4448"
+                Behavior on width { NumberAnimation { duration: 300 } }
             }
         }
     }

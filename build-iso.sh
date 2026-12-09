@@ -41,16 +41,21 @@ die() { log "ERROR: $*"; cleanup; exit 1; }
 
 KEY="$RUN/id_ed25519"
 SSH_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
+PROXY_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 HTTP_PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 SSH_OPTS=(-i "$KEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5)
 vssh() { ssh "${SSH_OPTS[@]}" builder@127.0.0.1 "$@"; }
 wait_for() { local t=$1; shift; local end=$((SECONDS+t)); until "$@" >/dev/null 2>&1; do
   [ $SECONDS -ge $end ] && return 1; sleep 3; done; }
 
-HTTP_PID=""; QEMU_PID=""
+HTTP_PID=""; QEMU_PID=""; PROXY_PID=""
 cleanup() {
   [ -n "$HTTP_PID" ] && kill "$HTTP_PID" 2>/dev/null
-  [ -n "$QEMU_PID" ] && [ "${KEEP:-0}" != 1 ] && kill "$QEMU_PID" 2>/dev/null
+  [ -n "$PROXY_PID" ] && kill "$PROXY_PID" 2>/dev/null
+  if [ -n "$QEMU_PID" ] && [ "${KEEP:-0}" != 1 ]; then
+    kill "$QEMU_PID" 2>/dev/null; sleep 2
+    rm -f "$RUN/disk.qcow2"     # 5-10 GB once built: the logs stay
+  fi
 }
 trap 'cleanup; exit 130' INT TERM
 
@@ -80,6 +85,20 @@ EOF
 : > "$RUN/seed/vendor-data"
 python3 -m http.server "$HTTP_PORT" --bind 127.0.0.1 --directory "$RUN/seed" >"$RUN/http.log" 2>&1 &
 HTTP_PID=$!
+# package files come through the caching proxy of gooseberry-tests: kept in
+# APT_CACHE on the host, so a rebuild downloads only what changed. Used for
+# the build only (lb config --apt-http-proxy); live-build does not leave it
+# in the image, and iso-test.sh checks that.
+APTPROXY="${APTPROXY:-$HERE/../gooseberry-tests/aptproxy.py}"
+PROXY_OPT=""; LB_PROXY=""
+if [ -f "$APTPROXY" ]; then
+  python3 "$APTPROXY" "$PROXY_PORT" "${APT_CACHE:-$WORK/apt-cache}" >"$RUN/aptproxy.log" 2>&1 &
+  PROXY_PID=$!
+  PROXY_OPT="-o Acquire::http::Proxy=http://10.0.2.2:$PROXY_PORT -o Acquire::https::Proxy=DIRECT"
+  LB_PROXY="--apt-http-proxy http://10.0.2.2:$PROXY_PORT"
+else
+  log "no aptproxy.py at $APTPROXY: packages are downloaded directly"
+fi
 
 qemu-system-x86_64 -name gooseberry-iso-builder -enable-kvm -cpu host -m "$MEM" -smp "$CPUS" \
   -drive file="$RUN/disk.qcow2",if=virtio,format=qcow2 \
@@ -92,17 +111,20 @@ wait_for 300 vssh true || die "no ssh after 5 min"
 vssh "cloud-init status --wait" >>"$LOG" 2>&1
 
 log "Installing live-build"
-vssh "sudo DEBIAN_FRONTEND=noninteractive apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q live-build" >>"$LOG" 2>&1 \
+vssh "sudo sed -i 's#https://deb.debian.org#http://deb.debian.org#g; s#https://security.debian.org#http://security.debian.org#g' /etc/apt/sources.list.d/*.sources /etc/apt/mirrors/*.list 2>/dev/null; \
+  sudo DEBIAN_FRONTEND=noninteractive apt-get $PROXY_OPT update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get $PROXY_OPT install -y -q live-build" >>"$LOG" 2>&1 \
   || die "live-build install failed"
 
 log "Copying the configuration and the packages ($VERSION)"
+# boot menu artwork with this version (name and version under the logo)
+python3 "$HERE/bootloader-src/make-boot-menu.py" "$VERSION" >>"$LOG" 2>&1 || die "boot menu artwork failed"
 tar -C "$HERE" -czf "$RUN/config.tgz" auto config || die "tar failed"
 scp "${SSH_OPTS[@]/-p/-P}" "$RUN/config.tgz" "${DEBS[@]}" builder@127.0.0.1:/tmp/ >/dev/null || die "scp failed"
 vssh "mkdir -p ~/live && tar -C ~/live -xzf /tmp/config.tgz && cp /tmp/*.deb ~/live/config/packages.chroot/ \
   && sed -i 's/Gooseberry OS 0\.4/Gooseberry OS $VERSION/' ~/live/auto/config" >>"$LOG" 2>&1 || die "copy failed"
 
 log "Building the ISO (lb build: about 20-40 minutes)"
-vssh "cd ~/live && sudo lb config >/dev/null && sudo lb build" >"$RUN/lb.log" 2>&1
+vssh "cd ~/live && sudo lb config $LB_PROXY >/dev/null && sudo lb build" >"$RUN/lb.log" 2>&1
 ISO_REMOTE="$(vssh 'ls ~/live/*.iso 2>/dev/null | head -1')"
 if [ -z "$ISO_REMOTE" ]; then
   tail -40 "$RUN/lb.log"
