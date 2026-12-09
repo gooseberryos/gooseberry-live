@@ -20,7 +20,7 @@ lb config noauto \
 	--bootappend-live "boot=live components quiet splash username=gooseberry hostname=gooseberry user-fullname=Gooseberry" \
 	--iso-application "Gooseberry OS" \
 	--iso-publisher "Gooseberry OS; https://gooseberryos.github.io/" \
-	--iso-volume "Gooseberry OS 0.4" \
+	--iso-volume "Gooseberry OS @VERSION@" \
 	--image-name gooseberry-os \
 	--memtest none \
 	--zsync false \
