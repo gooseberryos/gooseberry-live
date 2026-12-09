@@ -6,11 +6,13 @@ title-text: ""
 desktop-image: "background.jpg"
 desktop-image-scale-method: "crop"
 desktop-color: "#0f1316"
+# The terminal covers the whole screen: the command line, and the screen
+# 05_gooseberry_quiet blanks before the boot splash (no framed wallpaper).
 terminal-font: "DejaVu Sans Mono Regular 16"
-terminal-left: "10%"
-terminal-top: "10%"
-terminal-width: "80%"
-terminal-height: "80%"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
 terminal-border: "0"
 
 + image {
@@ -29,7 +31,7 @@ terminal-border: "0"
     align = "center"
     color = "#ffffff"
     font = "DejaVu Sans Regular 18"
-    text = "Gooseberry OS 0.4.2"
+    text = "Gooseberry OS 0.5.3"
 }
 
 + boot_menu {

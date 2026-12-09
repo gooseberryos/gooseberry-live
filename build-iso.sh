@@ -121,7 +121,8 @@ python3 "$HERE/bootloader-src/make-boot-menu.py" "$VERSION" >>"$LOG" 2>&1 || die
 tar -C "$HERE" -czf "$RUN/config.tgz" auto config || die "tar failed"
 scp "${SSH_OPTS[@]/-p/-P}" "$RUN/config.tgz" "${DEBS[@]}" builder@127.0.0.1:/tmp/ >/dev/null || die "scp failed"
 vssh "mkdir -p ~/live && tar -C ~/live -xzf /tmp/config.tgz && cp /tmp/*.deb ~/live/config/packages.chroot/ \
-  && sed -i 's/Gooseberry OS 0\.4/Gooseberry OS $VERSION/' ~/live/auto/config" >>"$LOG" 2>&1 || die "copy failed"
+  && sed -i 's/Gooseberry OS 0\.4/Gooseberry OS $VERSION/' ~/live/auto/config \
+  && sed -i 's/@VERSION@/$VERSION/g' ~/live/config/includes.chroot/etc/calamares/branding/gooseberry/branding.desc" >>"$LOG" 2>&1 || die "copy failed"
 
 log "Building the ISO (lb build: about 20-40 minutes)"
 vssh "cd ~/live && sudo lb config $LB_PROXY >/dev/null && sudo lb build" >"$RUN/lb.log" 2>&1

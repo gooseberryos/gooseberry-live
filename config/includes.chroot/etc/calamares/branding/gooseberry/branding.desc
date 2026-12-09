@@ -11,10 +11,10 @@ windowPlacement: center
 strings:
     productName:         Gooseberry OS
     shortProductName:    Gooseberry
-    version:             0.4
-    shortVersion:        0.4
-    versionedName:       Gooseberry OS 0.4
-    shortVersionedName:  Gooseberry 0.4
+    version:             @VERSION@
+    shortVersion:        @VERSION@
+    versionedName:       Gooseberry OS @VERSION@
+    shortVersionedName:  Gooseberry @VERSION@
     bootloaderEntryName: Gooseberry
     productUrl:          https://gooseberryos.github.io/
     supportUrl:          https://github.com/gooseberryos/gooseberry-desktop/issues
