@@ -64,3 +64,24 @@ QProgressBar::chunk {
     background-color: #2f7432;
     border-radius: 6px;
 }
+
+/* The step list on the left: one light grey sidebar, as the sidebar of
+ * Files, from the logo to the About button (the list view rule above
+ * made it white below the steps, under a dark top). */
+#sidebarApp, #logoApp {
+    background-color: #e8e5e3;
+    color: #2e3436;
+}
+#sidebarMenuApp {
+    background-color: #e8e5e3;
+    border: none;
+    border-radius: 0;
+    color: #2e3436;
+}
+#sidebarApp QPushButton {
+    background-color: transparent;
+    color: #2e3436;
+}
+#sidebarApp QPushButton:hover {
+    background-color: #dedad8;
+}
