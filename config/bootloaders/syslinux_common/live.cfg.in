@@ -5,6 +5,12 @@ label live-@FLAVOUR@
 	initrd @INITRD@
 	append @APPEND_LIVE@
 
+label live-@FLAVOUR@-hwtest
+	menu label Test this ^computer
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ gooseberry.hwtest
+
 label live-@FLAVOUR@-safe
 	menu label Gooseberry OS (^safe graphics)
 	linux @LINUX@

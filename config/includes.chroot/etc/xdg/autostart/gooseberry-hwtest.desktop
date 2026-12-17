@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Hardware Test
+Comment=Starts the hardware test when "Test this computer" was chosen in the boot menu
+Exec=gooseberry-hwtest --boot
+NoDisplay=true

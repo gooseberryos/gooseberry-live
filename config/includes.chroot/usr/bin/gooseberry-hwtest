@@ -1,0 +1,503 @@
+#!/bin/bash
+# Gooseberry OS hardware test: checks this computer's hardware with the
+# Gooseberry OS drivers and settings, asks a few questions where a person
+# has to look or listen, and saves a report.
+#
+#   gooseberry-hwtest           run the test (in a terminal)
+#   gooseberry-hwtest --boot    autostart of the live session: opens the
+#                               test in a terminal when the "Test this
+#                               computer" boot entry was chosen
+#                               (gooseberry.hwtest on the kernel command line)
+#   gooseberry-hwtest --batch   no questions, no suspend (automated tests)
+#
+# The report goes to the partition labelled GBREPORTS on the USB stick
+# when there is one (the test stick has it), else to ~/hardware-reports.
+# Serial numbers, network addresses and network names are left out, so
+# the report can be attached to a public issue.
+set -u
+
+VERSION=1
+ISSUE_URL="https://github.com/gooseberryos/gooseberry-live/issues/new?template=hardware-report.yml"
+REPORT_LABEL=GBREPORTS
+
+case "${1:-}" in
+--boot)
+	grep -qw 'gooseberry.hwtest' /proc/cmdline || exit 0
+	sleep 4 # let the desktop settle
+	exec xfce4-terminal --title "Hardware Test" --geometry 100x34 --hide-menubar \
+		-x "$0" --from-boot
+	;;
+--batch) BATCH=1 ;;
+--from-boot | "") BATCH=0 ;;
+-h | --help)
+	sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+	exit 0
+	;;
+*)
+	echo "unknown option: $1 (see --help)" >&2
+	exit 2
+	;;
+esac
+FROM_BOOT=0
+[ "${1:-}" = --from-boot ] && FROM_BOOT=1
+
+# ---------- output ----------
+if [ -t 1 ]; then
+	B=$'\e[1m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' D=$'\e[2m' N=$'\e[0m'
+else
+	B= G= Y= R= D= N=
+fi
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/gooseberry-hwtest.XXXXXX")"
+REPORT="$WORKDIR/report.txt"
+RAW="$WORKDIR/raw"
+mkdir -p "$RAW"
+NPASS=0 NWARN=0 NFAIL=0 NSKIP=0
+line() { echo "$*" >>"$REPORT"; }
+result() { # result PASS|WARN|FAIL|SKIP|INFO "text"
+	local c=$N
+	case $1 in
+	PASS) c=$G NPASS=$((NPASS + 1)) ;;
+	WARN) c=$Y NWARN=$((NWARN + 1)) ;;
+	FAIL) c=$R NFAIL=$((NFAIL + 1)) ;;
+	SKIP) c=$D NSKIP=$((NSKIP + 1)) ;;
+	esac
+	printf '  %s%-4s%s  %s\n' "$c" "$1" "$N" "$2"
+	printf '%-4s  %s\n' "$1" "$2" >>"$REPORT"
+}
+section() {
+	printf '\n%s%s%s\n' "$B" "$1" "$N"
+	printf '\n== %s\n' "$1" >>"$REPORT"
+}
+have() { command -v "$1" >/dev/null 2>&1; }
+# hide what identifies a person or a place: MAC addresses, serial
+# numbers, network names, the user name
+scrub() {
+	sed -E -e 's/([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}/xx:xx:xx:xx:xx:xx/g' \
+		-e 's/((SerialNumber|Serial Number|serial|UUID|uuid)[:=] *)[^ ,]+/\1(hidden)/g' \
+		-e "s/((SSID|ssid)[ :=]+)('[^']*'|\"[^\"]*\"|[^ ,]+)/\1(hidden)/g" \
+		-e "$USER_RE"
+}
+# the user name of an installed system (the live user is "gooseberry",
+# also the name of the packages: kept)
+USER_RE='s/^\b$//'
+case "${USER:-}" in
+gooseberry | root | "") ;;
+*) [ ${#USER} -ge 3 ] && USER_RE="s/\\b${USER}\\b/user/g" ;;
+esac
+raw() { # raw NAME command...: keep a command's output for the report
+	local name=$1
+	shift
+	"$@" 2>&1 | scrub >"$RAW/$name.txt" || true
+}
+# the question waiting for an answer, in a file: automated tests answer
+# when it is there
+asking() { printf '%s\n' "$1" >"$WORKDIR.question"; }
+ask_yn() { # ask_yn "question" -> 0 yes, 1 no, 2 skipped
+	[ "$BATCH" = 1 ] && return 2
+	local a
+	asking "$1"
+	while :; do
+		printf '  %s?%s %s %s[y/n, Enter = skip]%s ' "$B" "$N" "$1" "$D" "$N"
+		read -r a || return 2
+		case "${a,,}" in
+		y | yes) asking ""; return 0 ;;
+		n | no) asking ""; return 1 ;;
+		"") asking ""; return 2 ;;
+		esac
+	done
+}
+# wait up to $1 s for "$2" (a command) to succeed; Enter skips
+wait_change() {
+	local t=$1 i
+	shift
+	asking "${2:-key}"
+	for ((i = 0; i < t; i++)); do
+		eval "$1" && { asking ""; return 0; }
+		read -r -t 1 _ && { asking ""; return 2; }
+	done
+	asking ""
+	return 1
+}
+
+SUDO=""
+if [ "$(id -u)" = 0 ]; then
+	SUDO=" "
+elif sudo -n true 2>/dev/null; then
+	SUDO="sudo -n"
+fi
+asroot() { if [ -n "$SUDO" ]; then $SUDO "$@"; else return 1; fi; }
+
+# ---------- start ----------
+clear 2>/dev/null
+cat <<EOF
+${B}Gooseberry OS hardware test${N}
+
+This checks how well this computer works with Gooseberry OS: graphics,
+Wi-Fi, sound, keys, battery, suspend. It takes about 3 minutes and asks
+a few questions. Nothing on the computer's disks is changed.
+The report leaves out serial numbers, network names and addresses.
+EOF
+if [ -z "$SUDO" ] && [ "$BATCH" = 0 ]; then
+	echo
+	echo "Some checks read the kernel log, which needs your password."
+	if sudo -v; then SUDO="sudo"; else echo "Going on without them."; fi
+fi
+
+# the Gooseberry copy: live-build writes a Debian /etc/os-release into
+# the live image
+OS_NAME="$(. /usr/lib/os-release 2>/dev/null; echo "${PRETTY_NAME:-unknown}")"
+LIVE=installed
+[ -d /run/live/medium ] && LIVE=live
+dmi() { cat "/sys/class/dmi/id/$1" 2>/dev/null | tr -s ' ' | sed 's/ *$//'; }
+VENDOR="$(dmi sys_vendor)"
+PRODUCT="$(dmi product_name)"
+PVERSION="$(dmi product_version)"
+case "$PVERSION" in "" | "To be filled"* | "System Version" | "Not Applicable" | "None" | 0* | 1.0) PVERSION="" ;; esac
+
+{
+	echo "Gooseberry OS hardware report (test version $VERSION)"
+	echo "Date:      $(date -u '+%Y-%m-%d %H:%M UTC')"
+	echo "System:    $OS_NAME ($LIVE session), kernel $(uname -r)"
+	echo "Computer:  ${VENDOR:-unknown} ${PRODUCT:-unknown}${PVERSION:+ ($PVERSION)}"
+	echo "Firmware:  $(dmi bios_vendor) $(dmi bios_version) ($(dmi bios_date))"
+	echo "CPU:       $(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -1)"
+	echo "Memory:    $(awk '/MemTotal/ {printf "%.1f GiB", $2/1048576}' /proc/meminfo)"
+} >"$REPORT"
+echo
+sed -n '3,7p' "$REPORT"
+
+# ---------- firmware and boot ----------
+section "Firmware and boot"
+if [ -d /sys/firmware/efi ]; then
+	result INFO "UEFI boot"
+	sb="$(mokutil --sb-state 2>/dev/null | head -1)"
+	case "$sb" in
+	*enabled*) result PASS "Secure Boot is on and Gooseberry OS started" ;;
+	*disabled*) result INFO "Secure Boot is off in the firmware settings" ;;
+	*) result INFO "Secure Boot state unknown ($sb)" ;;
+	esac
+else
+	result INFO "BIOS (legacy) boot"
+fi
+bt="$(systemd-analyze 2>/dev/null | head -1 | sed 's/^Startup finished in //')"
+[ -n "$bt" ] && result INFO "Start-up time: $bt"
+
+# ---------- devices and drivers ----------
+section "Devices and drivers"
+nodrv=0
+for d in /sys/bus/pci/devices/*; do
+	cls=$(cat "$d/class")
+	[ -e "$d/driver" ] && continue
+	case $cls in
+	0x05* | 0x06* | 0x0880* | 0x0b* | 0x0c05* | 0x0c80* | 0x1180*) continue ;; # memory controllers, bridges, platform helpers, SMBus, SPI, signal processing
+	esac
+	name=$(lspci -s "${d##*/}" 2>/dev/null | cut -d' ' -f2-)
+	[ -n "$name" ] || name="class $cls, id $(cat "$d/vendor"):$(cat "$d/device")"
+	case $cls in
+	0x02* | 0x03* | 0x04* | 0x01* | 0x0c03* | 0x0d*) result FAIL "No driver: $name" ;;
+	*) result WARN "No driver: $name" ;;
+	esac
+	nodrv=$((nodrv + 1))
+done
+[ "$nodrv" = 0 ] && result PASS "Every PCI device has a driver"
+if [ -n "$SUDO" ]; then
+	fw="$(asroot journalctl -k -b --no-pager 2>/dev/null | grep -iE 'firmware: failed|Direct firmware load for .* failed' |
+		sed -E 's/.*(firmware load for|failed to load) ([^ ]+).*/\2/' | sort -u)"
+	if [ -n "$fw" ]; then
+		while read -r f; do result WARN "Missing firmware file: $f"; done <<<"$fw"
+	else
+		result PASS "No missing firmware"
+	fi
+	nerr=$(asroot journalctl -k -b -p err --no-pager -q 2>/dev/null | wc -l)
+	result INFO "Kernel errors in this boot: $nerr (see raw/kernel-errors.txt)"
+else
+	result SKIP "Firmware and kernel log (needs administrator rights)"
+fi
+
+# ---------- graphics ----------
+section "Graphics and screens"
+if have glxinfo; then
+	gl="$(glxinfo -B 2>/dev/null)"
+	rend="$(sed -n 's/^OpenGL renderer string: //p' <<<"$gl")"
+	if grep -qiE 'llvmpipe|softpipe|software' <<<"$rend"; then
+		result FAIL "Software rendering only ($rend): no 3D driver for the graphics card"
+	elif [ -n "$rend" ]; then
+		result PASS "3D acceleration: $rend"
+	else
+		result FAIL "No OpenGL"
+	fi
+else
+	result SKIP "OpenGL check (glxinfo missing)"
+fi
+for p in /sys/class/drm/card*-*; do
+	[ "$(cat "$p/status" 2>/dev/null)" = connected ] || continue
+	result INFO "Screen on ${p##*/card?-}: $(head -1 "$p/modes" 2>/dev/null)"
+done
+for xl in "$HOME/.local/share/xorg/Xorg.0.log" /var/log/Xorg.0.log; do
+	[ -r "$xl" ] || continue
+	drv="$(grep -oE '\((II|==)\) (modeset|intel|amdgpu|radeon|nouveau|nvidia|vesa|fbdev)\(0\)' "$xl" | head -1 | sed -E 's/.*\) ([a-z]+)\(0\)/\1/')"
+	[ -n "$drv" ] && result INFO "X display driver: $drv"
+	grep -qE '\(EE\)' "$xl" && result WARN "X server errors (see raw/xorg.txt)"
+	raw xorg grep -E '\((EE|WW)\)' "$xl"
+	break
+done
+if ask_yn "Is the picture sharp, the right size, without flicker"; then result PASS "Picture looks right (tester)"
+elif [ $? = 1 ]; then result FAIL "Picture does not look right (tester)"; else result SKIP "Picture (not answered)"; fi
+
+# ---------- network ----------
+section "Network"
+wifi="$(nmcli -t -f DEVICE,TYPE device 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')"
+if [ -n "$wifi" ]; then
+	result PASS "Wi-Fi adapter found"
+	n=$(nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null | grep -c .)
+	if [ "$n" -gt 0 ]; then result PASS "Wi-Fi scan finds $n networks"; else result FAIL "Wi-Fi scan finds no network"; fi
+else
+	if lspci 2>/dev/null | grep -qiE 'network controller|wireless'; then
+		result FAIL "Wi-Fi card present but no Wi-Fi adapter in NetworkManager"
+	else
+		result INFO "No Wi-Fi card"
+	fi
+fi
+eth="$(nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null | awk -F: '$2=="ethernet"{print $3; exit}')"
+[ -n "$eth" ] && result INFO "Wired network adapter: $eth"
+conn="$(nmcli networking connectivity check 2>/dev/null)"
+case "$conn" in
+full) result PASS "Internet connection" ;;
+*) result INFO "No internet connection right now (${conn:-unknown}): connect from the top bar to test it" ;;
+esac
+if have bluetoothctl && [ -d /sys/class/bluetooth ] && ls /sys/class/bluetooth | grep -q hci; then
+	result PASS "Bluetooth adapter found"
+else
+	result INFO "No Bluetooth adapter"
+fi
+
+# ---------- sound ----------
+section "Sound"
+sinks="$(wpctl status 2>/dev/null | sed -n '/Audio/,/Video/p' | sed -n '/Sinks:/,/Sources:/p' | grep -E '[0-9]+\.' | grep -vi dummy)"
+sources="$(wpctl status 2>/dev/null | sed -n '/Audio/,/Video/p' | sed -n '/Sources:/,/Filters:/p' | grep -E '[0-9]+\.' | grep -vi dummy)"
+if [ -n "$sinks" ]; then result PASS "Sound output found"; else result FAIL "No sound output (only a dummy device)"; fi
+if [ -n "$sources" ]; then result PASS "Microphone input found"; else result INFO "No microphone input"; fi
+if [ -n "$sinks" ] && [ "$BATCH" = 0 ]; then
+	echo "  Playing \"front left\" and \"front right\"..."
+	wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 2>/dev/null
+	for s in front-left front-right; do
+		paplay "/usr/share/sounds/freedesktop/stereo/audio-channel-$s.oga" 2>/dev/null ||
+			pw-play "/usr/share/sounds/freedesktop/stereo/audio-channel-$s.oga" 2>/dev/null
+	done
+	if ask_yn "Did you hear both, from the left and then the right"; then result PASS "Speakers (tester)"
+	elif [ $? = 1 ]; then result FAIL "Speakers: not heard (tester)"; else result SKIP "Speakers (not answered)"; fi
+fi
+if [ -n "$sources" ] && [ "$BATCH" = 0 ] && have pw-record; then
+	printf '  Say something for 3 seconds: recording now... '
+	timeout -s INT 3 pw-record --rate 16000 --channels 1 --format s16 "$WORKDIR/mic.wav" 2>/dev/null
+	# the samples after the 44-byte WAV header (the header sizes may not
+	# be final when the recording is stopped)
+	peak=$(python3 -c "
+import sys, array
+d = open(sys.argv[1], 'rb').read()[44:]; a = array.array('h', d[:len(d) // 2 * 2])
+print(max((abs(x) for x in a), default=0) * 100 // 32768)" "$WORKDIR/mic.wav" 2>/dev/null)
+	echo "done"
+	if [ "${peak:-0}" -ge 3 ]; then result PASS "Microphone picks up sound (peak ${peak} %)"
+	else result WARN "Microphone: silence (peak ${peak:-0} %); it may be muted"; fi
+	rm -f "$WORKDIR/mic.wav"
+fi
+
+# ---------- keys and input ----------
+section "Keyboard, touchpad and keys"
+grep -qiE 'Name=.*(touchpad|trackpad)' /proc/bus/input/devices && result PASS "Touchpad found" || result INFO "No touchpad"
+grep -qiE 'Name=.*(TrackPoint)' /proc/bus/input/devices && result INFO "TrackPoint found"
+bl="$(ls -d /sys/class/backlight/* 2>/dev/null | head -1)"
+if [ -n "$bl" ]; then
+	result PASS "Screen brightness control (${bl##*/})"
+	if [ "$BATCH" = 0 ]; then
+		b0=$(cat "$bl/brightness")
+		printf '  Press the %sbrightness down or up%s key (15 s, Enter to skip)... ' "$B" "$N"
+		wait_change 15 "[ \"\$(cat $bl/brightness)\" != $b0 ]" brightness-key
+		case $? in
+		0) echo; result PASS "Brightness keys work" ;;
+		1) echo; result FAIL "Brightness keys: no change" ;;
+		*) result SKIP "Brightness keys (skipped)" ;;
+		esac
+	fi
+else
+	result INFO "No backlight control (desktop computer or external screen)"
+fi
+if [ -n "$sinks" ] && [ "$BATCH" = 0 ]; then
+	v0=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+	printf '  Press a %svolume or mute%s key (15 s, Enter to skip)... ' "$B" "$N"
+	wait_change 15 "[ \"\$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)\" != \"$v0\" ]" volume-key
+	case $? in
+	0) echo; result PASS "Volume keys work" ;;
+	1) echo; result FAIL "Volume keys: no change" ;;
+	*) result SKIP "Volume keys (skipped)" ;;
+	esac
+	wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 2>/dev/null
+fi
+if ls /dev/video* >/dev/null 2>&1; then result INFO "Camera found"; else result INFO "No camera"; fi
+
+# ---------- power ----------
+section "Battery and power"
+bat="$(ls -d /sys/class/power_supply/BAT* 2>/dev/null | head -1)"
+if [ -n "$bat" ]; then
+	cap=$(cat "$bat/capacity" 2>/dev/null)
+	st=$(cat "$bat/status" 2>/dev/null)
+	result PASS "Battery: ${cap:-?} %, ${st:-unknown}"
+	full=$(cat "$bat/energy_full" 2>/dev/null || cat "$bat/charge_full" 2>/dev/null)
+	design=$(cat "$bat/energy_full_design" 2>/dev/null || cat "$bat/charge_full_design" 2>/dev/null)
+	if [ -n "$full" ] && [ -n "$design" ] && [ "$design" -gt 0 ]; then
+		h=$((full * 100 / design))
+		if [ $h -ge 60 ]; then result INFO "Battery health: $h % of its design capacity"
+		else result WARN "Battery health: $h % of its design capacity (worn)"; fi
+	fi
+else
+	result INFO "No battery"
+fi
+for ac in /sys/class/power_supply/*; do
+	[ "$(cat "$ac/type" 2>/dev/null)" = Mains ] || continue
+	[ "$(cat "$ac/online")" = 1 ] && result INFO "Power adapter plugged in" || result INFO "On battery"
+	break
+done
+result INFO "Sleep mode: $(cat /sys/power/mem_sleep 2>/dev/null)"
+
+# ---------- memory ----------
+section "Memory use"
+result INFO "In use now: $(free -m | awk '/^Mem:/ {print $3}') MiB of $(free -m | awk '/^Mem:/ {print $2}') MiB"
+
+# ---------- raw data ----------
+raw devices-pci lspci -nnk
+raw devices-usb lsusb
+raw block-devices lsblk -o NAME,SIZE,TYPE,TRAN,MODEL,FSTYPE
+raw opengl glxinfo -B
+raw sound wpctl status
+raw network nmcli -f GENERAL.DEVICE,GENERAL.TYPE,GENERAL.DRIVER,GENERAL.STATE device show
+raw input cat /proc/bus/input/devices
+raw power upower -d
+raw cpu lscpu
+raw modules lsmod
+if [ -n "$SUDO" ]; then
+	raw kernel-log asroot journalctl -k -b --no-pager
+	raw kernel-errors asroot journalctl -k -b -p err --no-pager
+	raw warnings asroot journalctl -b -p warning --no-pager -q
+fi
+python3 - "$WORKDIR/screenshot.png" <<'PY' 2>/dev/null
+import sys, gi
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk
+w = Gdk.get_default_root_window()
+Gdk.pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height()).savev(sys.argv[1], 'png', [], [])
+PY
+
+# ---------- saving ----------
+SAVED="" ONSTICK=0
+slug="$(echo "${VENDOR:-pc}-${PRODUCT:-unknown}" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/-*$//' | cut -c1-48)"
+NAME="$slug-$LIVE-$(date +%Y%m%d-%H%M)"
+OURMNT="" OURLOOP=""
+# the GBREPORTS partition, mounted where the user can write: by udisks
+# (a stick plugged into a running system), else by mount; on the test
+# stick itself the live system holds the whole disk (the ISO is mounted
+# from it), so the partition is reached through a loop device on its
+# sectors of the disk
+REPORT_MNT=""
+report_mount() {
+	local dev mnt disk
+	dev="$(readlink -f "/dev/disk/by-label/$REPORT_LABEL" 2>/dev/null)"
+	[ -b "$dev" ] || return 1
+	mnt="$(findmnt -n -o TARGET "$dev" | head -1)"
+	if [ -z "$mnt" ]; then
+		udisksctl mount -b "$dev" --no-user-interaction >/dev/null 2>&1
+		mnt="$(findmnt -n -o TARGET "$dev" | head -1)"
+	fi
+	if [ -z "$mnt" ] && [ -n "$SUDO" ]; then
+		asroot mkdir -p /run/gooseberry-hwtest
+		if asroot mount -o "uid=$(id -u),gid=$(id -g)" "$dev" /run/gooseberry-hwtest 2>/dev/null; then
+			OURMNT=/run/gooseberry-hwtest
+		else
+			disk="$(lsblk -no PKNAME "$dev" | head -1)"
+			OURLOOP="$(asroot losetup -f --show -o $(($(cat "/sys/class/block/${dev##*/}/start") * 512)) \
+				--sizelimit $(($(cat "/sys/class/block/${dev##*/}/size") * 512)) "/dev/$disk" 2>/dev/null)"
+			[ -n "$OURLOOP" ] && asroot mount -o "uid=$(id -u),gid=$(id -g)" "$OURLOOP" /run/gooseberry-hwtest 2>/dev/null &&
+				OURMNT=/run/gooseberry-hwtest
+		fi
+		mnt="$OURMNT"
+	fi
+	[ -n "$mnt" ] && [ -w "$mnt" ] && REPORT_MNT="$mnt"
+}
+report_unmount() {
+	[ -n "$OURMNT" ] && asroot umount "$OURMNT" 2>/dev/null
+	[ -n "$OURLOOP" ] && asroot losetup -d "$OURLOOP" 2>/dev/null
+	OURMNT="" OURLOOP=""
+	sync # the loop device's writes are in the stick's cache until now
+}
+save() { # copy what is there now to the report partition (or home)
+	if [ -z "$SAVED" ]; then
+		report_mount
+		if [ -n "$REPORT_MNT" ]; then SAVED="$REPORT_MNT/$NAME"; ONSTICK=1; else SAVED="$HOME/hardware-reports/$NAME"; ONSTICK=0; fi
+	fi
+	mkdir -p "$SAVED" && cp -r "$WORKDIR"/. "$SAVED"/
+	sync
+}
+
+# ---------- suspend (last: a computer may not come back) ----------
+section "Suspend and resume"
+if [ "$BATCH" = 1 ]; then
+	result SKIP "Suspend (batch mode)"
+elif [ -z "$SUDO" ]; then
+	result SKIP "Suspend (needs administrator rights for the wake-up timer)"
+elif ask_yn "Test suspend now? The screen goes dark and the computer wakes by itself after about 20 s"; then
+	line "INFO  Suspend started at $(date -u +%H:%M:%S): if this is the last line, the computer did not wake up"
+	save
+	t0=$(date +%s)
+	asroot rtcwake -m no -s 20 >/dev/null 2>&1
+	systemctl suspend 2>/dev/null
+	sleep 8
+	# wait until the kernel has been through a full suspend and resume
+	for _ in $(seq 40); do
+		asroot journalctl -k --since "@$t0" --no-pager -q 2>/dev/null | grep -q 'PM: suspend exit' && break
+		sleep 1
+	done
+	sleep 5
+	if asroot journalctl -k --since "@$t0" --no-pager -q 2>/dev/null | grep -q 'PM: suspend exit'; then
+		result PASS "Suspended and woke up ($(($(date +%s) - t0)) s)"
+		[ -n "$wifi" ] && { nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null | grep -q . &&
+			result PASS "Wi-Fi works after resume" || result FAIL "Wi-Fi does not work after resume"; }
+		[ -n "$sinks" ] && { wpctl status 2>/dev/null | sed -n '/Sinks:/,/Sources:/p' | grep -E '[0-9]+\.' | grep -qvi dummy &&
+			result PASS "Sound output after resume" || result FAIL "No sound output after resume"; }
+		if ask_yn "Is the screen and the desktop all right after waking up"; then result PASS "Desktop after resume (tester)"
+		elif [ $? = 1 ]; then result FAIL "Desktop wrong after resume (tester)"; fi
+	else
+		result FAIL "The computer did not suspend (no suspend in the kernel log)"
+	fi
+	raw suspend-log asroot journalctl -k --since "@$t0" --no-pager -q
+else
+	result SKIP "Suspend (not tested)"
+fi
+
+# ---------- summary ----------
+{
+	echo
+	echo "== Summary"
+	echo "$NPASS passed, $NWARN warnings, $NFAIL failed, $NSKIP skipped"
+} >>"$REPORT"
+save
+report_unmount
+echo
+echo "${B}Done:${N} ${G}$NPASS passed${N}, ${Y}$NWARN warnings${N}, ${R}$NFAIL failed${N}, $NSKIP skipped."
+if [ "$ONSTICK" = 1 ]; then
+	echo "Report saved on the USB stick, partition $REPORT_LABEL, folder ${B}$NAME${N}"
+else
+	echo "Report saved in ${B}$SAVED${N}"
+	[ "$LIVE" = live ] && echo "${Y}This is the live session: copy the folder to a USB stick before you shut down.${N}"
+fi
+cat <<EOF
+
+Please share it: open ${B}$ISSUE_URL${N}
+and attach report.txt (and the other files if a check failed).
+Thank you for testing Gooseberry OS!
+EOF
+if [ "$BATCH" = 0 ]; then
+	echo
+	asking close
+	read -r -p "Press Enter to close this window. " _
+fi
+rm -rf "$WORKDIR" "$WORKDIR.question"
+exit 0

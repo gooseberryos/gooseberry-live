@@ -10,6 +10,8 @@
 #   WORK=/var/tmp/gooseberry-vm   image cache (shared with gooseberry-tests)
 #   MEM=4096 CPUS=4               builder VM size
 #   KEEP=1                        leave the builder VM running at the end
+#   ISO_TAG=hwtest                name suffix (gooseberry-os-VERSION-hwtest-amd64.iso),
+#                                 so a test build keeps the released image
 #
 # Needs: qemu-system-x86_64, qemu-img, /dev/kvm access, python3, ssh, curl.
 set -uo pipefail
@@ -131,10 +133,10 @@ if [ -z "$ISO_REMOTE" ]; then
   tail -40 "$RUN/lb.log"
   die "no ISO built (see $RUN/lb.log)"
 fi
-OUTISO="$HERE/dist/gooseberry-os-$VERSION-amd64.iso"
+OUTISO="$HERE/dist/gooseberry-os-$VERSION${ISO_TAG:+-$ISO_TAG}-amd64.iso"
 log "Fetching $ISO_REMOTE"
 scp "${SSH_OPTS[@]/-p/-P}" "builder@127.0.0.1:$ISO_REMOTE" "$OUTISO" >/dev/null || die "scp of the ISO failed"
-vssh "cat ~/live/chroot.packages.install 2>/dev/null || cat ~/live/*.packages 2>/dev/null" > "$HERE/dist/gooseberry-os-$VERSION-amd64.packages" 2>/dev/null
+vssh "cat ~/live/chroot.packages.install 2>/dev/null || cat ~/live/*.packages 2>/dev/null" > "$HERE/dist/gooseberry-os-$VERSION${ISO_TAG:+-$ISO_TAG}-amd64.packages" 2>/dev/null
 (cd "$HERE/dist" && sha256sum "$(basename "$OUTISO")" > "$(basename "$OUTISO").sha256")
 log "ISO: $OUTISO ($(du -h "$OUTISO" | cut -f1))"
 cleanup

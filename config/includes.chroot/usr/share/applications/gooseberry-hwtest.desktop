@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hardware Test
+Comment=Check how well this computer works and save a report
+Exec=xfce4-terminal --title "Hardware Test" --geometry 100x34 --hide-menubar -x gooseberry-hwtest
+Icon=computer
+Terminal=false
+Categories=System;
+Keywords=hardware;report;test;drivers;

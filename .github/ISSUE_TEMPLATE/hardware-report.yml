@@ -1,0 +1,49 @@
+name: Hardware report
+description: Share the result of "Test this computer" (or the Hardware Test app)
+title: "Hardware report: <computer model>"
+labels: ["hardware report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing Gooseberry OS on real hardware! Start the USB stick, choose
+        **Test this computer** in the boot menu (or open **Hardware Test** from the app grid),
+        answer the questions, then attach the report below. The report leaves out serial
+        numbers, network names and addresses; please look through it before you post.
+  - type: input
+    id: model
+    attributes:
+      label: Computer model
+      placeholder: e.g. Lenovo ThinkPad T480, or a desktop with an ASUS B550 board
+    validations:
+      required: true
+  - type: dropdown
+    id: session
+    attributes:
+      label: Where did you run the test?
+      options:
+        - Live session (USB stick)
+        - Installed system
+    validations:
+      required: true
+  - type: dropdown
+    id: secureboot
+    attributes:
+      label: Secure Boot
+      options:
+        - "On"
+        - "Off"
+        - Not sure
+  - type: textarea
+    id: report
+    attributes:
+      label: report.txt
+      description: Paste the content of report.txt, or drop the file here.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: What did not work, or looked wrong? Photos of the screen are welcome.

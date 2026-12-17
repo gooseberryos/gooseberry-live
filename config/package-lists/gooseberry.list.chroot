@@ -111,3 +111,8 @@ pipewire-audio
 calamares
 squashfs-tools
 calamares-settings-debian
+
+# hardware test (gooseberry-hwtest)
+pciutils
+usbutils
+mesa-utils
