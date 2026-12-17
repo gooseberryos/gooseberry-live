@@ -31,7 +31,7 @@ terminal-border: "0"
     align = "center"
     color = "#ffffff"
     font = "DejaVu Sans Regular 18"
-    text = "Gooseberry OS 0.6.0"
+    text = "Gooseberry OS 0.6.1"
 }
 
 + boot_menu {
@@ -49,6 +49,7 @@ terminal-border: "0"
     item_height = 24
     item_padding = 12
     item_spacing = 14
+    item_pixmap_style = "item_*.png"
     selected_item_pixmap_style = "select_*.png"
     scrollbar = false
 }

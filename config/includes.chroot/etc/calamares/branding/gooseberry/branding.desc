@@ -16,11 +16,11 @@ strings:
     versionedName:       Gooseberry OS @VERSION@
     shortVersionedName:  Gooseberry @VERSION@
     bootloaderEntryName: Gooseberry
-    productUrl:          https://gooseberryos.github.io/
+    productUrl:          https://gooseberryos.org/
     supportUrl:          https://github.com/gooseberryos/gooseberry-desktop/issues
     knownIssuesUrl:      https://github.com/gooseberryos/gooseberry-desktop/issues
-    releaseNotesUrl:     https://gooseberryos.github.io/
-    donateUrl:           https://gooseberryos.github.io/
+    releaseNotesUrl:     https://gooseberryos.org/
+    donateUrl:           https://gooseberryos.org/
 
 sidebar: widget
 navigation: widget
