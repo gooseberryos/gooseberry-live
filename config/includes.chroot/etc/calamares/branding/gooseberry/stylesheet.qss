@@ -6,24 +6,24 @@ QWidget {
     font-size: 11pt;
 }
 QMainWindow, QDialog, #mainApp {
-    background-color: #f6f5f4;
+    background-color: #fafafb;
 }
 QPushButton {
-    background-color: #e4e2e0;
+    background-color: #e3e3e5;
     border: none;
     border-radius: 8px;
     padding: 7px 18px;
     min-width: 72px;
 }
 QPushButton:hover {
-    background-color: #d8d5d2;
+    background-color: #d6d6d9;
 }
 QPushButton:pressed {
-    background-color: #c8c4c0;
+    background-color: #c9c9cc;
 }
 QPushButton:disabled {
-    color: #a6a8a8;
-    background-color: #efedec;
+    color: #a8a8ab;
+    background-color: #f0f0f2;
 }
 #view-button-next, #view-button-install {
     background-color: #2f7432;
@@ -38,7 +38,7 @@ QPushButton:disabled {
 }
 QLineEdit, QComboBox, QSpinBox {
     background-color: #ffffff;
-    border: 1px solid #c8c4c0;
+    border: 1px solid #c9c9cc;
     border-radius: 6px;
     padding: 5px 8px;
     selection-background-color: #2f7432;
@@ -48,13 +48,13 @@ QLineEdit:focus, QComboBox:focus {
 }
 QListView, QTreeView, QTableView {
     background-color: #ffffff;
-    border: 1px solid #dedad8;
+    border: 1px solid #dadadc;
     border-radius: 6px;
     selection-background-color: #2f7432;
     selection-color: #ffffff;
 }
 QProgressBar {
-    background-color: #e4e2e0;
+    background-color: #e3e3e5;
     border: none;
     border-radius: 6px;
     height: 12px;
@@ -69,19 +69,19 @@ QProgressBar::chunk {
  * Files, from the logo to the About button (the list view rule above
  * made it white below the steps, under a dark top). */
 #sidebarApp, #logoApp {
-    background-color: #e8e5e3;
-    color: #2e3436;
+    background-color: #ebebed;
+    color: #323233;
 }
 #sidebarMenuApp {
-    background-color: #e8e5e3;
+    background-color: #ebebed;
     border: none;
     border-radius: 0;
-    color: #2e3436;
+    color: #323233;
 }
 #sidebarApp QPushButton {
     background-color: transparent;
-    color: #2e3436;
+    color: #323233;
 }
 #sidebarApp QPushButton:hover {
-    background-color: #dedad8;
+    background-color: #dadadc;
 }

@@ -1,6 +1,8 @@
 # Gooseberry OS: the desktop (local packages in config/packages.chroot)
 cocon
 gooseberry-desktop
+gooseberry-base
+gooseberry-archive-keyring
 gooseberry-settings
 gooseberry-theme
 gooseberry-boot
@@ -10,10 +12,10 @@ gooseberry-welcome
 nm-connection-editor
 network-manager-config-connectivity-debian
 libgl1-mesa-dri
+fastfetch
 obconf
 hicolor-icon-theme
 xinput
-lxpolkit
 libpam-systemd
 sudo
 gvfs-backends
@@ -57,6 +59,10 @@ lvm2
 mtools
 os-prober
 grub-efi-amd64
+# Secure Boot: Microsoft-signed shim and Debian-signed GRUB, copied to the
+# installed system (Calamares' grub-install puts them in /EFI/debian)
+shim-signed
+grub-efi-amd64-signed
 efibootmgr
 grub-pc-bin
 plymouth

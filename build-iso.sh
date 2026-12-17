@@ -27,7 +27,7 @@ GB_VER="$(ls -t "$GB_DIST"/gooseberry-settings_*_all.deb 2>/dev/null | head -1 |
 COCON_DEB="$(ls -t "$TOP"/cocon/dist/cocon_*_amd64.deb 2>/dev/null | head -1)"
 [ -n "$GB_VER" ] && [ -f "$COCON_DEB" ] || { echo "Build the packages first (gooseberry-desktop/build.sh, cocon/make-source.sh)"; exit 2; }
 DEBS=("$COCON_DEB")
-for p in gooseberry-desktop gooseberry-settings gooseberry-theme gooseberry-boot gooseberry-welcome; do
+for p in gooseberry-desktop gooseberry-base gooseberry-archive-keyring gooseberry-settings gooseberry-theme gooseberry-boot gooseberry-welcome; do
   f="$GB_DIST/${p}_${GB_VER}_all.deb"; [ -f "$f" ] || { echo "Missing $f"; exit 2; }; DEBS+=("$f")
 done
 VERSION="$GB_VER"
