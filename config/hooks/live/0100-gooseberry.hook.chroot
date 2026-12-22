@@ -11,3 +11,13 @@ rm -f /etc/xdg/autostart/calamares-desktop-icon.desktop
 # no obsolete kernel module may have slipped in before the dpkg exclude
 find /usr/lib/modules -path '*/drivers/block/floppy.ko*' -delete
 depmod -a "$(ls /usr/lib/modules | sort -V | tail -1)"
+# live-build copies /usr/lib/os-release to /etc/os-release at bootstrap,
+# before gooseberry-base is installed, and adds IMAGE_ID=live and
+# BUILD_ID (local dpkg-divert): the live session said Debian (fastfetch,
+# hostnamectl, apps' About boxes). The same file, from Gooseberry's.
+if [ ! -L /etc/os-release ] && grep -q '^IMAGE_ID=' /etc/os-release; then
+	live=$(grep -E '^(IMAGE_ID|BUILD_ID)=' /etc/os-release)
+	{ cat /usr/lib/os-release; echo "$live"; } > /etc/os-release.new
+	chmod 644 /etc/os-release.new
+	mv /etc/os-release.new /etc/os-release
+fi
