@@ -31,7 +31,7 @@ terminal-border: "0"
     align = "center"
     color = "#ffffff"
     font = "DejaVu Sans Regular 18"
-    text = "Gooseberry OS 0.6.3"
+    text = "Gooseberry OS 0.6.4"
 }
 
 + boot_menu {
