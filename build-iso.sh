@@ -1,8 +1,9 @@
 #!/bin/bash
 # Build the Gooseberry OS ISO with live-build inside a throwaway KVM
 # virtual machine (Debian 13 cloud image): nothing is installed on the
-# host. The local Gooseberry and Cocon packages (newest in
-# ../gooseberry-desktop/dist and ../cocon/dist) go into the image.
+# host. The local Gooseberry, Cocon and Openbox packages (newest in
+# ../gooseberry-desktop/dist, ../cocon/dist and
+# ../gooseberry-desktop/openbox/dist) go into the image.
 #
 # Usage: ./build-iso.sh            -> dist/gooseberry-os-VERSION-amd64.iso (+ .sha256)
 #
@@ -31,6 +32,11 @@ COCON_DEB="$(ls -t "$TOP"/cocon/dist/cocon_*_amd64.deb 2>/dev/null | head -1)"
 DEBS=("$COCON_DEB")
 for p in gooseberry-desktop gooseberry-base gooseberry-archive-keyring gooseberry-settings gooseberry-theme gooseberry-boot gooseberry-welcome; do
   f="$GB_DIST/${p}_${GB_VER}_all.deb"; [ -f "$f" ] || { echo "Missing $f"; exit 2; }; DEBS+=("$f")
+done
+# Gooseberry's Openbox (gooseberry-desktop/openbox/build.sh) with its libraries
+OB_VER="$(ls -t "$TOP"/gooseberry-desktop/openbox/dist/openbox_*_amd64.deb 2>/dev/null | head -1 | sed 's/.*openbox_\(.*\)_amd64.deb/\1/')"
+for p in openbox libobrender32v5 libobt2v5; do
+  f="$TOP/gooseberry-desktop/openbox/dist/${p}_${OB_VER}_amd64.deb"; [ -f "$f" ] || { echo "Missing $f (run gooseberry-desktop/openbox/build.sh)"; exit 2; }; DEBS+=("$f")
 done
 VERSION="$GB_VER"
 
