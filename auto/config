@@ -17,7 +17,7 @@ lb config noauto \
 	--firmware-binary false \
 	--binary-images iso-hybrid \
 	--bootloaders "grub-efi grub-pc" \
-	--bootappend-live "boot=live components quiet splash username=gooseberry hostname=gooseberry user-fullname=Gooseberry" \
+	--bootappend-live "boot=live components quiet splash loglevel=3 username=gooseberry hostname=gooseberry user-fullname=Gooseberry" \
 	--iso-application "Gooseberry OS" \
 	--iso-publisher "Gooseberry OS; https://gooseberryos.org/" \
 	--iso-volume "Gooseberry OS @VERSION@" \
