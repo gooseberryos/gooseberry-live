@@ -237,7 +237,8 @@ for xl in "$HOME/.local/share/xorg/Xorg.0.log" /var/log/Xorg.0.log; do
 	[ -r "$xl" ] || continue
 	drv="$(grep -oE '\((II|==)\) (modeset|intel|amdgpu|radeon|nouveau|nvidia|vesa|fbdev)\(0\)' "$xl" | head -1 | sed -E 's/.*\) ([a-z]+)\(0\)/\1/')"
 	[ -n "$drv" ] && result INFO "X display driver: $drv"
-	grep -qE '\(EE\)' "$xl" && result WARN "X server errors (see raw/xorg.txt)"
+	# the legend of the log has "(EE) error" too
+	grep -E '\(EE\)' "$xl" | grep -qv '(WW) warning, (EE) error' && result WARN "X server errors (see raw/xorg.txt)"
 	raw xorg grep -E '\((EE|WW)\)' "$xl"
 	break
 done
@@ -439,6 +440,8 @@ save() { # copy what is there now to the report partition (or home)
 
 # ---------- suspend (last: a computer may not come back) ----------
 section "Suspend and resume"
+bt_here() { ls /sys/class/bluetooth 2>/dev/null | grep -q hci; }
+bt=""; bt_here && bt=1
 if [ "$BATCH" = 1 ]; then
 	result SKIP "Suspend (batch mode)"
 elif [ -z "$SUDO" ]; then
@@ -462,6 +465,12 @@ elif ask_yn "Test suspend now? The screen goes dark and the computer wakes by it
 			result PASS "Wi-Fi works after resume" || result FAIL "Wi-Fi does not work after resume"; }
 		[ -n "$sinks" ] && { wpctl status 2>/dev/null | sed -n '/Sinks:/,/Sources:/p' | grep -E '[0-9]+\.' | grep -qvi dummy &&
 			result PASS "Sound output after resume" || result FAIL "No sound output after resume"; }
+		if [ -n "$bt" ]; then
+			# an adapter that the firmware switches off comes back a little later
+			for _ in $(seq 10); do bt_here && break; sleep 1; done
+			bt_here && result PASS "Bluetooth adapter after resume" ||
+				result FAIL "The Bluetooth adapter is gone after resume"
+		fi
 		if ask_yn "Is the screen and the desktop all right after waking up"; then result PASS "Desktop after resume (tester)"
 		elif [ $? = 1 ]; then result FAIL "Desktop wrong after resume (tester)"; fi
 	else
